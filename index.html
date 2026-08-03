@@ -1,1 +1,764 @@
 
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>스마트 10초 타이머 & 사이렌 알람</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- FontAwesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <!-- Custom Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Pretendard:wght@400;600;800&display=swap" rel="stylesheet">
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            digital: ['Orbitron', 'sans-serif'],
+            sans: ['Pretendard', 'sans-serif'],
+          },
+          animation: {
+            'pulse-fast': 'pulse 0.6s infinite alternate',
+            'flash-red': 'flashRed 0.8s infinite alternate',
+            'spin-slow': 'spin 8s linear infinite',
+          },
+          keyframes: {
+            flashRed: {
+              '0%': { backgroundColor: 'rgba(239, 68, 68, 0.1)', borderColor: 'rgba(239, 68, 68, 0.4)' },
+              '100%': { backgroundColor: 'rgba(220, 38, 38, 0.65)', borderColor: 'rgba(239, 68, 68, 1)' }
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    .digital-glow-blue {
+      text-shadow: 0 0 15px rgba(59, 130, 246, 0.6), 0 0 30px rgba(59, 130, 246, 0.3);
+    }
+    .digital-glow-red {
+      text-shadow: 0 0 20px rgba(239, 68, 68, 0.9), 0 0 40px rgba(239, 68, 68, 0.6);
+    }
+    .red-alert-active {
+      animation: alertPulse 0.5s infinite alternate;
+    }
+    @keyframes alertPulse {
+      0% {
+        box-shadow: inset 0 0 50px rgba(239, 68, 68, 0.4), 0 0 30px rgba(239, 68, 68, 0.6);
+      }
+      100% {
+        box-shadow: inset 0 0 120px rgba(220, 38, 38, 0.95), 0 0 80px rgba(239, 68, 68, 1);
+      }
+    }
+    /* SVG Circle Progress transition */
+    .progress-ring-circle {
+      transition: stroke-dashoffset 0.1s linear, stroke 0.3s ease;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-between font-sans selection:bg-red-500 selection:text-white transition-colors duration-500 overflow-x-hidden" id="app-body">
+
+  <!-- Top Navigation Header -->
+  <header class="w-full max-w-4xl px-4 py-4 flex items-center justify-between border-b border-slate-800">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-red-600 to-amber-500 flex items-center justify-center shadow-lg shadow-red-500/20">
+        <i class="fa-solid fa-stopwatch text-xl text-white"></i>
+      </div>
+      <div>
+        <h1 class="font-bold text-lg leading-tight tracking-wide">스마트 타이머 & 알람</h1>
+        <p class="text-xs text-slate-400">10초 경과 시 레드 컬러 전환 및 사이렌 발동</p>
+      </div>
+    </div>
+    
+    <!-- Header Controls -->
+    <div class="flex items-center gap-2">
+      <button id="sound-toggle-btn" class="p-2.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 transition-all flex items-center gap-2 text-xs font-semibold border border-slate-700/50">
+        <i class="fa-solid fa-volume-high text-red-400" id="sound-icon"></i>
+        <span id="sound-status-text">사운드 ON</span>
+      </button>
+      <button id="siren-test-btn" class="p-2.5 rounded-lg bg-red-950/40 hover:bg-red-900/60 text-red-400 border border-red-800/50 transition-all text-xs font-semibold flex items-center gap-1.5">
+        <i class="fa-solid fa-bell"></i>
+        <span>사이렌 테스트</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="w-full max-w-4xl px-4 py-6 flex-1 flex flex-col items-center justify-center gap-8 relative z-10">
+    
+    <!-- Siren Banner Alert (Shown when 10s passes / alarm triggers) -->
+    <div id="emergency-banner" class="hidden w-full max-w-2xl bg-red-600/90 text-white rounded-2xl p-4 shadow-2xl shadow-red-600/50 border-2 border-red-400 text-center animate-bounce">
+      <div class="flex items-center justify-center gap-3">
+        <i class="fa-solid fa-triangle-exclamation text-3xl text-yellow-300 animate-pulse"></i>
+        <div>
+          <h2 class="text-xl font-extrabold tracking-wider">⚠️ 10초 경과! 사이렌 비상 경보 발동 ⚠️</h2>
+          <p class="text-xs text-red-100 mt-0.5">설정한 시간(10초)이 모두 지난 후 레드 모드로 전환되었습니다.</p>
+        </div>
+        <i class="fa-solid fa-lightbulb text-3xl text-yellow-300 animate-pulse"></i>
+      </div>
+    </div>
+
+    <!-- Mode Selector Tabs -->
+    <div class="bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800 flex gap-2 w-full max-w-md shadow-inner">
+      <button id="mode-countdown" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all bg-red-600 text-white shadow-lg shadow-red-600/30 flex items-center justify-center gap-2">
+        <i class="fa-solid fa-hourglass-start"></i> 10초 카운트다운
+      </button>
+      <button id="mode-stopwatch" class="flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white hover:bg-slate-800/50 flex items-center justify-center gap-2">
+        <i class="fa-solid fa-stopwatch"></i> 스톱워치 (10초에 경보)
+      </button>
+    </div>
+
+    <!-- Timer Main Card -->
+    <div id="timer-card" class="w-full max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-8 flex flex-col items-center justify-center shadow-2xl relative overflow-hidden backdrop-blur-md transition-all duration-300">
+      
+      <!-- Background Ambient Glow -->
+      <div id="card-glow" class="absolute -top-24 -left-24 w-64 h-64 bg-blue-600/10 rounded-full blur-3xl pointer-events-none transition-colors duration-500"></div>
+
+      <!-- Circular Timer Display -->
+      <div class="relative w-64 h-64 flex items-center justify-center my-2">
+        <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+          <!-- Background Track Circle -->
+          <circle cx="50" cy="50" r="44" stroke-width="6" class="text-slate-800 fill-none stroke-current" />
+          <!-- Animated Progress Circle -->
+          <circle id="progress-circle" cx="50" cy="50" r="44" stroke-width="6" 
+                  stroke-linecap="round"
+                  class="progress-ring-circle text-blue-500 fill-none stroke-current"
+                  stroke-dasharray="276.46"
+                  stroke-dashoffset="0" />
+        </svg>
+
+        <!-- Inner Time Text -->
+        <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span id="timer-mode-label" class="text-xs uppercase tracking-widest text-slate-400 font-semibold mb-1">카운트다운</span>
+          <div id="digital-clock" class="font-digital text-5xl font-black tracking-tighter text-blue-400 digital-glow-blue transition-all">
+            00:10.0
+          </div>
+          <span id="timer-status-text" class="text-xs text-slate-400 mt-2 font-medium">준비됨</span>
+        </div>
+      </div>
+
+      <!-- Preset Quick Buttons (Countdown Mode Only) -->
+      <div id="preset-buttons" class="grid grid-cols-4 gap-2 w-full mt-4">
+        <button data-seconds="10" class="preset-btn py-2 px-3 bg-red-900/30 border border-red-700/50 hover:bg-red-600 hover:border-red-500 text-red-200 rounded-xl text-xs font-bold transition-all text-center">
+          10초 <span class="block text-[10px] text-red-400 font-normal">기본</span>
+        </button>
+        <button data-seconds="30" class="preset-btn py-2 px-3 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all text-center">
+          30초
+        </button>
+        <button data-seconds="60" class="preset-btn py-2 px-3 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all text-center">
+          1분
+        </button>
+        <button data-seconds="300" class="preset-btn py-2 px-3 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all text-center">
+          5분
+        </button>
+      </div>
+
+      <!-- Custom Time Adjusters (Countdown Mode Only) -->
+      <div id="custom-time-inputs" class="flex items-center justify-center gap-3 w-full mt-3 pt-3 border-t border-slate-800/80">
+        <button id="time-minus-5" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold">-5초</button>
+        <button id="time-minus-1" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold">-1초</button>
+        <span class="text-xs text-slate-500 font-medium">시간 수동 조정</span>
+        <button id="time-plus-1" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold">+1초</button>
+        <button id="time-plus-5" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs font-semibold">+5초</button>
+      </div>
+
+      <!-- Main Action Buttons -->
+      <div class="flex items-center gap-3 w-full mt-6">
+        <button id="reset-btn" class="flex-1 py-3.5 px-4 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 border border-slate-700">
+          <i class="fa-solid fa-rotate-left"></i> 리셋
+        </button>
+        <button id="start-btn" class="flex-[2] py-3.5 px-4 bg-gradient-to-r from-red-600 to-red-500 hover:from-red-500 hover:to-red-400 active:scale-95 text-white rounded-2xl font-black transition-all shadow-lg shadow-red-600/40 flex items-center justify-center gap-2 text-base">
+          <i id="start-btn-icon" class="fa-solid fa-play"></i>
+          <span id="start-btn-text">타이머 시작 (10초)</span>
+        </button>
+      </div>
+
+      <!-- Stop Siren Button (Appears during alert) -->
+      <button id="stop-siren-btn" class="hidden w-full mt-4 py-3.5 px-4 bg-yellow-500 hover:bg-yellow-400 text-slate-950 font-black rounded-2xl transition-all shadow-lg shadow-yellow-500/50 flex items-center justify-center gap-2 text-base animate-pulse">
+        <i class="fa-solid fa-volume-xmark text-lg"></i>
+        <span>사이트 경보 및 레드 모드 해제</span>
+      </button>
+
+    </div>
+
+    <!-- Sound & Siren Settings Card -->
+    <div class="w-full max-w-md bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 flex flex-col gap-3">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center gap-2 text-xs font-bold text-slate-300">
+          <i class="fa-solid fa-sliders text-red-400"></i>
+          <span>사이렌 사운드 옵션</span>
+        </div>
+        <span class="text-[11px] text-slate-500">Web Audio API 합성 음원</span>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2">
+        <button data-sound="police" class="sound-type-btn py-2 px-2 bg-red-950/40 border border-red-600 text-red-300 rounded-xl text-xs font-medium text-center transition-all">
+          🚨 긴급 경찰
+        </button>
+        <button data-sound="fire" class="sound-type-btn py-2 px-2 bg-slate-800/80 border border-slate-700 text-slate-400 rounded-xl text-xs font-medium text-center transition-all">
+          🚒 소방차
+        </button>
+        <button data-sound="digital" class="sound-type-btn py-2 px-2 bg-slate-800/80 border border-slate-700 text-slate-400 rounded-xl text-xs font-medium text-center transition-all">
+          ⚡ SF 비프
+        </button>
+      </div>
+
+      <!-- Volume Slider -->
+      <div class="flex items-center gap-3 pt-1">
+        <i class="fa-solid fa-volume-low text-xs text-slate-400"></i>
+        <input type="range" id="volume-slider" min="0" max="100" value="80" class="w-full accent-red-500 h-1.5 bg-slate-800 rounded-lg cursor-pointer">
+        <i class="fa-solid fa-volume-high text-xs text-slate-400"></i>
+        <span id="volume-value" class="text-xs font-digital text-slate-300 w-8 text-right">80%</span>
+      </div>
+    </div>
+
+    <!-- Activity Log / History Card -->
+    <div class="w-full max-w-md bg-slate-900/40 border border-slate-800/50 rounded-2xl p-4">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-bold text-slate-400 flex items-center gap-1.5">
+          <i class="fa-solid fa-clock-rotate-left text-slate-500"></i> 실행 기록
+        </span>
+        <button id="clear-log-btn" class="text-[11px] text-slate-500 hover:text-slate-300">기록 삭제</button>
+      </div>
+      <div id="log-list" class="max-h-24 overflow-y-auto space-y-1 pr-1 text-xs text-slate-400">
+        <div class="text-center text-slate-600 py-2 italic text-[11px]">타이머 동작 기록이 이곳에 표시됩니다.</div>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="w-full py-4 text-center text-xs text-slate-600 border-t border-slate-900">
+    <p>10초 타이머 & 사이렌 알람 시스템 • HTML5 & Web Audio Synthesis</p>
+  </footer>
+
+  <script>
+    /* ===================================================================
+       STATE & VARIABLES
+       =================================================================== */
+    let timerMode = 'countdown'; // 'countdown' or 'stopwatch'
+    let initialSeconds = 10;     // Default 10 seconds
+    let remainingTime = 10;      // Current remaining seconds
+    let stopwatchTime = 0;       // Current stopwatch seconds
+    
+    let timerInterval = null;
+    let isRunning = false;
+    let soundEnabled = true;
+    let selectedSoundType = 'police'; // 'police', 'fire', 'digital'
+    let volumeLevel = 0.8;
+
+    // Web Audio API Context
+    let audioCtx = null;
+    let activeOscillators = [];
+    let sirenInterval = null;
+    let isSirenActive = false;
+
+    /* ===================================================================
+       DOM ELEMENTS
+       =================================================================== */
+    const appBody = document.getElementById('app-body');
+    const timerCard = document.getElementById('timer-card');
+    const cardGlow = document.getElementById('card-glow');
+    const digitalClock = document.getElementById('digital-clock');
+    const progressCircle = document.getElementById('progress-circle');
+    const timerModeLabel = document.getElementById('timer-mode-label');
+    const timerStatusText = document.getElementById('timer-status-text');
+    
+    const startBtn = document.getElementById('start-btn');
+    const startBtnText = document.getElementById('start-btn-text');
+    const startBtnIcon = document.getElementById('start-btn-icon');
+    const resetBtn = document.getElementById('reset-btn');
+    const stopSirenBtn = document.getElementById('stop-siren-btn');
+    
+    const emergencyBanner = document.getElementById('emergency-banner');
+    const presetButtons = document.getElementById('preset-buttons');
+    const customTimeInputs = document.getElementById('custom-time-inputs');
+    const soundToggleBtn = document.getElementById('sound-toggle-btn');
+    const soundIcon = document.getElementById('sound-icon');
+    const soundStatusText = document.getElementById('sound-status-text');
+    const sirenTestBtn = document.getElementById('siren-test-btn');
+    
+    const modeCountdownBtn = document.getElementById('mode-countdown');
+    const modeStopwatchBtn = document.getElementById('mode-stopwatch');
+    const logList = document.getElementById('log-list');
+    const volumeSlider = document.getElementById('volume-slider');
+    const volumeValue = document.getElementById('volume-value');
+
+    const CIRCUMFERENCE = 2 * Math.PI * 44; // r = 44 -> ~276.46
+
+    /* ===================================================================
+       WEB AUDIO API SIREN SYNTHESIZER
+       =================================================================== */
+    function initAudioContext() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) {
+          audioCtx = new AudioContextClass();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+    }
+
+    // Play short button feedback tone
+    function playBeep(freq = 800, duration = 0.08) {
+      if (!soundEnabled) return;
+      initAudioContext();
+      if (!audioCtx) return;
+
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        
+        gain.gain.setValueAtTime(volumeLevel * 0.3, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {
+        console.error('Audio play error:', e);
+      }
+    }
+
+    // Start full siren alarm synthesizer
+    function startSirenSound() {
+      if (!soundEnabled) return;
+      initAudioContext();
+      if (!audioCtx) return;
+
+      stopSirenSound(); // Clear any existing playing sound
+      isSirenActive = true;
+
+      const masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(volumeLevel * 0.5, audioCtx.currentTime);
+      masterGain.connect(audioCtx.destination);
+
+      if (selectedSoundType === 'police') {
+        // Police Siren: Dual Sweep Oscillator
+        const osc = audioCtx.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+
+        const lfo = audioCtx.createOscillator();
+        lfo.type = 'sine';
+        lfo.frequency.setValueAtTime(2.5, audioCtx.currentTime); // 2.5 Hz frequency modulation
+
+        const lfoGain = audioCtx.createGain();
+        lfoGain.gain.setValueAtTime(350, audioCtx.currentTime); // Depth 600 +/- 350Hz
+
+        lfo.connect(lfoGain);
+        lfoGain.connect(osc.frequency);
+        osc.connect(masterGain);
+
+        osc.start();
+        lfo.start();
+        activeOscillators.push(osc, lfo);
+
+      } else if (selectedSoundType === 'fire') {
+        // Fire Siren: Slow Frequency Rise and Fall
+        const osc = audioCtx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+
+        let up = true;
+        let currentFreq = 400;
+        sirenInterval = setInterval(() => {
+          if (!audioCtx || !isSirenActive) return;
+          if (up) {
+            currentFreq += 40;
+            if (currentFreq >= 1100) up = false;
+          } else {
+            currentFreq -= 40;
+            if (currentFreq <= 400) up = true;
+          }
+          osc.frequency.setValueAtTime(currentFreq, audioCtx.currentTime);
+        }, 30);
+
+        osc.connect(masterGain);
+        osc.start();
+        activeOscillators.push(osc);
+
+      } else if (selectedSoundType === 'digital') {
+        // Digital Alarm: Rapid pulsing high frequency tone
+        let toggle = false;
+        sirenInterval = setInterval(() => {
+          if (!audioCtx || !isSirenActive) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(toggle ? 1400 : 900, audioCtx.currentTime);
+          
+          gain.gain.setValueAtTime(volumeLevel * 0.3, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.12);
+
+          toggle = !toggle;
+        }, 150);
+      }
+    }
+
+    // Stop Siren
+    function stopSirenSound() {
+      isSirenActive = false;
+      if (sirenInterval) {
+        clearInterval(sirenInterval);
+        sirenInterval = null;
+      }
+      activeOscillators.forEach(osc => {
+        try {
+          osc.stop();
+          osc.disconnect();
+        } catch (e) {}
+      });
+      activeOscillators = [];
+    }
+
+    /* ===================================================================
+       UI & ALARM TRIGGER LOGIC
+       =================================================================== */
+    
+    // Trigger Emergency Red Mode and Siren
+    function triggerRedSirenMode() {
+      // 1. Change Background and UI to Pulsing Red
+      appBody.classList.add('bg-red-950', 'red-alert-active');
+      appBody.classList.remove('bg-slate-950');
+
+      timerCard.classList.add('bg-red-950/90', 'border-red-500', 'shadow-red-600/60');
+      timerCard.classList.remove('bg-slate-900/90', 'border-slate-800');
+
+      cardGlow.classList.add('bg-red-600/40');
+      cardGlow.classList.remove('bg-blue-600/10');
+
+      digitalClock.classList.add('text-red-500', 'digital-glow-red', 'animate-pulse');
+      digitalClock.classList.remove('text-blue-400', 'digital-glow-blue');
+
+      progressCircle.classList.add('text-red-500');
+      progressCircle.classList.remove('text-blue-500');
+
+      // 2. Show emergency banner & stop siren button
+      emergencyBanner.classList.remove('hidden');
+      stopSirenBtn.classList.remove('hidden');
+
+      timerStatusText.textContent = '🚨 10초 완료! 비상 알람 발동';
+      timerStatusText.classList.add('text-red-400', 'font-bold');
+
+      // 3. Start Siren Sound
+      startSirenSound();
+
+      // 4. Log event
+      addLogEntry(`⚠️ [경보] 10초 경과! 레드 컬러 전환 및 사이렌 작동 (${selectedSoundType.toUpperCase()} 모드)`);
+    }
+
+    // Restore Normal Theme UI
+    function deactivateRedSirenMode() {
+      stopSirenSound();
+
+      appBody.classList.remove('bg-red-950', 'red-alert-active');
+      appBody.classList.add('bg-slate-950');
+
+      timerCard.classList.remove('bg-red-950/90', 'border-red-500', 'shadow-red-600/60');
+      timerCard.classList.add('bg-slate-900/90', 'border-slate-800');
+
+      cardGlow.classList.remove('bg-red-600/40');
+      cardGlow.classList.add('bg-blue-600/10');
+
+      digitalClock.classList.remove('text-red-500', 'digital-glow-red', 'animate-pulse');
+      digitalClock.classList.add('text-blue-400', 'digital-glow-blue');
+
+      progressCircle.classList.remove('text-red-500');
+      progressCircle.classList.add('text-blue-500');
+
+      emergencyBanner.classList.add('hidden');
+      stopSirenBtn.classList.add('hidden');
+
+      timerStatusText.textContent = isRunning ? '동작 중...' : '준비됨';
+      timerStatusText.classList.remove('text-red-400', 'font-bold');
+      timerStatusText.classList.add('text-slate-400');
+    }
+
+    // Format time display MM:SS.ms
+    function formatTime(totalSeconds) {
+      const mins = Math.floor(totalSeconds / 60);
+      const secs = Math.floor(totalSeconds % 60);
+      const ms = Math.floor((totalSeconds % 1) * 10);
+
+      const formattedMins = String(mins).padStart(2, '0');
+      const formattedSecs = String(secs).padStart(2, '0');
+
+      return `${formattedMins}:${formattedSecs}.${ms}`;
+    }
+
+    // Update Progress SVG Ring
+    function updateProgressRing(current, total) {
+      if (total <= 0) return;
+      let ratio = current / total;
+      if (ratio < 0) ratio = 0;
+      if (ratio > 1) ratio = 1;
+
+      const offset = CIRCUMFERENCE - (ratio * CIRCUMFERENCE);
+      progressCircle.style.strokeDasharray = `${CIRCUMFERENCE}`;
+      progressCircle.style.strokeDashoffset = `${offset}`;
+    }
+
+    // Update display content
+    function renderDisplay() {
+      if (timerMode === 'countdown') {
+        digitalClock.textContent = formatTime(remainingTime);
+        updateProgressRing(remainingTime, initialSeconds);
+      } else {
+        digitalClock.textContent = formatTime(stopwatchTime);
+        // Stopwatch fills up to 10 seconds
+        updateProgressRing(stopwatchTime % 10, 10);
+      }
+    }
+
+    /* ===================================================================
+       TIMER CORE CONTROLS
+       =================================================================== */
+    function startTimer() {
+      if (isRunning) return;
+      
+      initAudioContext();
+      deactivateRedSirenMode();
+
+      isRunning = true;
+      startBtnText.textContent = '일시 정지';
+      startBtnIcon.className = 'fa-solid fa-pause';
+      timerStatusText.textContent = '동작 중...';
+
+      addLogEntry(`▶️ 타이머 시작 (${timerMode === 'countdown' ? initialSeconds + '초 카운트다운' : '스톱워치'})`);
+
+      const startTime = Date.now();
+      const initialRemaining = remainingTime;
+      const initialStopwatch = stopwatchTime;
+
+      timerInterval = setInterval(() => {
+        const elapsed = (Date.now() - startTime) / 1000;
+
+        if (timerMode === 'countdown') {
+          remainingTime = Math.max(0, initialRemaining - elapsed);
+          renderDisplay();
+
+          // Check if 10 seconds pass / countdown reaches zero
+          if (remainingTime <= 0) {
+            pauseTimer();
+            remainingTime = 0;
+            renderDisplay();
+            triggerRedSirenMode();
+          }
+        } else {
+          // Stopwatch mode
+          stopwatchTime = initialStopwatch + elapsed;
+          renderDisplay();
+
+          // In stopwatch mode, trigger siren every time 10 seconds pass!
+          if (Math.floor(stopwatchTime) >= 10 && Math.floor(stopwatchTime - elapsed) < 10) {
+            pauseTimer();
+            triggerRedSirenMode();
+          }
+        }
+      }, 50); // High precision interval
+    }
+
+    function pauseTimer() {
+      if (!isRunning) return;
+      clearInterval(timerInterval);
+      timerInterval = null;
+      isRunning = false;
+
+      startBtnText.textContent = '이어서 시작';
+      startBtnIcon.className = 'fa-solid fa-play';
+      timerStatusText.textContent = '일시 정지됨';
+
+      playBeep(600, 0.1);
+    }
+
+    function resetTimer() {
+      pauseTimer();
+      deactivateRedSirenMode();
+
+      remainingTime = initialSeconds;
+      stopwatchTime = 0;
+
+      startBtnText.textContent = `타이머 시작 (${initialSeconds}초)`;
+      startBtnIcon.className = 'fa-solid fa-play';
+      timerStatusText.textContent = '준비됨';
+
+      renderDisplay();
+      playBeep(500, 0.1);
+      addLogEntry(`🔄 타이머 리셋 (${initialSeconds}초 설정)`);
+    }
+
+    function setCountdownSeconds(sec) {
+      initialSeconds = sec;
+      remainingTime = sec;
+      if (timerMode === 'countdown') {
+        resetTimer();
+      }
+    }
+
+    /* ===================================================================
+       EVENT LISTENERS & LOGGING
+       =================================================================== */
+    function addLogEntry(msg) {
+      const now = new Date();
+      const timeStr = now.toLocaleTimeString('ko-KR', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      
+      const item = document.createElement('div');
+      item.className = 'flex items-center justify-between border-b border-slate-800/60 pb-1';
+      item.innerHTML = `<span class="text-[11px] text-slate-300">${msg}</span><span class="text-[10px] text-slate-500 font-digital">${timeStr}</span>`;
+      
+      // Remove placeholder text if exists
+      if (logList.children.length === 1 && logList.children[0].classList.contains('italic')) {
+        logList.innerHTML = '';
+      }
+
+      logList.prepend(item);
+    }
+
+    // Initialize Event Listeners
+    function setupEventListeners() {
+      // Play / Pause toggle
+      startBtn.addEventListener('click', () => {
+        if (isRunning) {
+          pauseTimer();
+        } else {
+          startTimer();
+        }
+      });
+
+      // Reset
+      resetBtn.addEventListener('click', resetTimer);
+
+      // Stop Siren Button
+      stopSirenBtn.addEventListener('click', () => {
+        deactivateRedSirenMode();
+        playBeep(800, 0.1);
+      });
+
+      // Preset Buttons
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const sec = parseInt(btn.dataset.seconds, 10);
+          
+          // Update preset button styles
+          document.querySelectorAll('.preset-btn').forEach(b => {
+            b.className = 'preset-btn py-2 px-3 bg-slate-800 border border-slate-700 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-all text-center';
+          });
+          btn.className = 'preset-btn py-2 px-3 bg-red-900/30 border border-red-700/50 hover:bg-red-600 hover:border-red-500 text-red-200 rounded-xl text-xs font-bold transition-all text-center';
+
+          setCountdownSeconds(sec);
+        });
+      });
+
+      // Adjusters (-5s, -1s, +1s, +5s)
+      document.getElementById('time-minus-5').addEventListener('click', () => {
+        if (initialSeconds > 5) setCountdownSeconds(initialSeconds - 5);
+      });
+      document.getElementById('time-minus-1').addEventListener('click', () => {
+        if (initialSeconds > 1) setCountdownSeconds(initialSeconds - 1);
+      });
+      document.getElementById('time-plus-1').addEventListener('click', () => {
+        setCountdownSeconds(initialSeconds + 1);
+      });
+      document.getElementById('time-plus-5').addEventListener('click', () => {
+        setCountdownSeconds(initialSeconds + 5);
+      });
+
+      // Mode Switch: Countdown vs Stopwatch
+      modeCountdownBtn.addEventListener('click', () => {
+        timerMode = 'countdown';
+        modeCountdownBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all bg-red-600 text-white shadow-lg shadow-red-600/30 flex items-center justify-center gap-2';
+        modeStopwatchBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white hover:bg-slate-800/50 flex items-center justify-center gap-2';
+        
+        presetButtons.classList.remove('hidden');
+        customTimeInputs.classList.remove('hidden');
+        timerModeLabel.textContent = '카운트다운';
+        resetTimer();
+      });
+
+      modeStopwatchBtn.addEventListener('click', () => {
+        timerMode = 'stopwatch';
+        modeStopwatchBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all bg-red-600 text-white shadow-lg shadow-red-600/30 flex items-center justify-center gap-2';
+        modeCountdownBtn.className = 'flex-1 py-2.5 px-4 rounded-xl text-xs font-bold transition-all text-slate-400 hover:text-white hover:bg-slate-800/50 flex items-center justify-center gap-2';
+
+        presetButtons.classList.add('hidden');
+        customTimeInputs.classList.add('hidden');
+        timerModeLabel.textContent = '스톱워치 (10초 타겟)';
+        resetTimer();
+      });
+
+      // Sound Toggle
+      soundToggleBtn.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        if (soundEnabled) {
+          soundIcon.className = 'fa-solid fa-volume-high text-red-400';
+          soundStatusText.textContent = '사운드 ON';
+          playBeep(700, 0.1);
+        } else {
+          soundIcon.className = 'fa-solid fa-volume-xmark text-slate-500';
+          soundStatusText.textContent = '사운드 OFF';
+          stopSirenSound();
+        }
+      });
+
+      // Siren Audio Test Button
+      sirenTestBtn.addEventListener('click', () => {
+        if (isSirenActive) {
+          deactivateRedSirenMode();
+        } else {
+          triggerRedSirenMode();
+        }
+      });
+
+      // Sound Type Selection
+      document.querySelectorAll('.sound-type-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedSoundType = btn.dataset.sound;
+          document.querySelectorAll('.sound-type-btn').forEach(b => {
+            b.className = 'sound-type-btn py-2 px-2 bg-slate-800/80 border border-slate-700 text-slate-400 rounded-xl text-xs font-medium text-center transition-all';
+          });
+          btn.className = 'sound-type-btn py-2 px-2 bg-red-950/40 border border-red-600 text-red-300 rounded-xl text-xs font-medium text-center transition-all';
+          
+          playBeep(900, 0.1);
+          if (isSirenActive) {
+            startSirenSound(); // Refresh sound type
+          }
+        });
+      });
+
+      // Volume Slider
+      volumeSlider.addEventListener('input', (e) => {
+        volumeLevel = parseInt(e.target.value, 10) / 100;
+        volumeValue.textContent = `${e.target.value}%`;
+      });
+
+      // Clear Log
+      document.getElementById('clear-log-btn').addEventListener('click', () => {
+        logList.innerHTML = '<div class="text-center text-slate-600 py-2 italic text-[11px]">기록이 초기화 되었습니다.</div>';
+      });
+    }
+
+    // Page load initialization
+    window.onload = function() {
+      setupEventListeners();
+      renderDisplay();
+      addLogEntry('앱 로드 완료 (기본 10초 타이머 준비됨)');
+    };
+  </script>
+</body>
+</html>
